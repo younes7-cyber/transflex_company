@@ -4,64 +4,88 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import TermsPopup from "../../components/auth/TermsPopup";
+import { api, setPendingEmail } from "@/lib/api";
+import { useEntrepriseData } from "@/context/EntrepriseDataContext";
 
 export default function SignupPage() {
   const router = useRouter();
+  const { t } = useEntrepriseData();
 
-  // Form State (sans nombre de chauffeurs ni nombre de véhicules)
   const [username, setUsername] = useState("");
   const [companyName, setCompanyName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
 
-  // Terms & Conditions State
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [showTermsPopup, setShowTermsPopup] = useState(false);
 
-  // UI State
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
-  const handleSignup = (e) => {
+  const handleSignup = async (e) => {
     e.preventDefault();
     setError("");
 
+    if (!username.trim() || !companyName.trim() || !email.trim()) {
+      setError(t.common.requiredField);
+      return;
+    }
+
+    if (password.length < 8) {
+      setError(t.auth.passwordMinLen);
+      return;
+    }
+
     if (password !== confirmPassword) {
-      setError("Passwords do not match.");
+      setError(t.auth.passwordMismatch);
       return;
     }
 
     if (!termsAccepted) {
-      setError("You must accept the terms and conditions.");
+      setError(t.auth.acceptTermsRequired);
       return;
     }
 
     setLoading(true);
-    router.push("/auth/verify");
+    try {
+      const normalizedEmail = email.trim().toLowerCase();
+      await api.signupEnterprise(
+        normalizedEmail,
+        password,
+        companyName.trim(),
+        username.trim()
+      );
+      setPendingEmail(normalizedEmail);
+      router.push("/auth/verify");
+    } catch (err) {
+      setError(err?.message || t.common.networkError);
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
-    <div className="flex flex-col min-h-screen bg-white">
+    <div className="flex flex-col min-h-screen bg-white dark:bg-dark-navy text-foreground">
       {/* Navbar Minimal */}
-      <header className="px-8 py-5 border-b border-gray-100 flex justify-between items-center bg-white/80 backdrop-blur-md sticky top-0 z-40">
+      <header className="px-8 py-5 border-b border-gray-100 dark:border-slate-800 flex justify-between items-center bg-white/80 dark:bg-dark-surface/80 backdrop-blur-md sticky top-0 z-40">
         <div className="flex items-center gap-3">
           <img src="/assets/images/image1.png" alt="TransFlex" className="h-8" />
-          <span className="font-extrabold text-foreground tracking-tight hidden sm:inline">Partner Portal</span>
+          <span className="font-extrabold text-foreground tracking-tight hidden sm:inline">{t.auth.partnerPortal}</span>
         </div>
         <Link href="/auth/login" className="text-sm font-bold text-text-secondary hover:text-foreground transition-colors">
-          Already have an account? <span className="text-primary-red">Log in</span>
+          {t.auth.alreadyAccount} <span className="text-primary-red">{t.auth.logIn}</span>
         </Link>
       </header>
 
       {/* Main Content */}
       <div className="flex-1 flex justify-center py-10 px-4 sm:px-6 animate-slideUpFadeIn">
-        <div className="w-full max-w-2xl bg-white lg:shadow-xl lg:border border-gray-100 rounded-3xl p-6 sm:p-10 lg:p-12">
+        <div className="w-full max-w-2xl bg-white dark:bg-dark-card lg:shadow-xl lg:border border-gray-100 dark:border-slate-800 rounded-3xl p-6 sm:p-10 lg:p-12">
           <div className="text-center mb-10">
-            <h1 className="text-3xl font-extrabold text-foreground mb-3">Become a Partner</h1>
-            <p className="text-text-secondary">Join TransFlex to digitize and scale your transport operations.</p>
+            <h1 className="text-3xl font-extrabold text-foreground mb-3">{t.auth.becomePartner}</h1>
+            <p className="text-text-secondary">{t.auth.signupSubtitle}</p>
           </div>
 
           {error && (
@@ -72,58 +96,54 @@ export default function SignupPage() {
 
           <form onSubmit={handleSignup} className="space-y-6">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-              {/* Username */}
               <div>
-                <label className="block text-sm font-bold text-foreground mb-1.5">Full Name / Username</label>
+                <label className="block text-sm font-bold text-foreground mb-1.5">{t.auth.fullNameLabel}</label>
                 <input
                   type="text"
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
                   required
-                  className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-primary-red focus:ring-2 focus:ring-primary-red/20 outline-none transition-all text-foreground bg-gray-50 focus:bg-white"
+                  className="w-full px-4 py-3 rounded-xl border border-gray-200 dark:border-slate-700 focus:border-primary-red focus:ring-2 focus:ring-primary-red/20 outline-none transition-all text-foreground bg-gray-50 dark:bg-slate-800 focus:bg-white dark:focus:bg-slate-900"
                 />
               </div>
 
-              {/* Company Name */}
               <div>
-                <label className="block text-sm font-bold text-foreground mb-1.5">Company Name</label>
+                <label className="block text-sm font-bold text-foreground mb-1.5">{t.auth.companyNameLabel}</label>
                 <input
                   type="text"
                   value={companyName}
                   onChange={(e) => setCompanyName(e.target.value)}
                   required
-                  className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-primary-red focus:ring-2 focus:ring-primary-red/20 outline-none transition-all text-foreground bg-gray-50 focus:bg-white"
+                  className="w-full px-4 py-3 rounded-xl border border-gray-200 dark:border-slate-700 focus:border-primary-red focus:ring-2 focus:ring-primary-red/20 outline-none transition-all text-foreground bg-gray-50 dark:bg-slate-800 focus:bg-white dark:focus:bg-slate-900"
                 />
               </div>
 
-              {/* Email */}
               <div className="sm:col-span-2">
-                <label className="block text-sm font-bold text-foreground mb-1.5">Email address</label>
+                <label className="block text-sm font-bold text-foreground mb-1.5">{t.auth.emailLabel}</label>
                 <input
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   required
-                  className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-primary-red focus:ring-2 focus:ring-primary-red/20 outline-none transition-all text-foreground bg-gray-50 focus:bg-white"
+                  className="w-full px-4 py-3 rounded-xl border border-gray-200 dark:border-slate-700 focus:border-primary-red focus:ring-2 focus:ring-primary-red/20 outline-none transition-all text-foreground bg-gray-50 dark:bg-slate-800 focus:bg-white dark:focus:bg-slate-900"
                 />
               </div>
 
-              {/* Password */}
               <div>
-                <label className="block text-sm font-bold text-foreground mb-1.5">Password</label>
+                <label className="block text-sm font-bold text-foreground mb-1.5">{t.auth.passwordLabel}</label>
                 <div className="relative">
                   <input
                     type={showPassword ? "text" : "password"}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     required
-                    minLength={6}
-                    className="w-full px-4 py-3 pr-12 rounded-xl border border-gray-200 focus:border-primary-red focus:ring-2 focus:ring-primary-red/20 outline-none transition-all text-foreground bg-gray-50 focus:bg-white"
+                    minLength={8}
+                    className="w-full px-4 py-3 pr-12 rounded-xl border border-gray-200 dark:border-slate-700 focus:border-primary-red focus:ring-2 focus:ring-primary-red/20 outline-none transition-all text-foreground bg-gray-50 dark:bg-slate-800 focus:bg-white dark:focus:bg-slate-900"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 focus:outline-none p-1 cursor-pointer"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 focus:outline-none p-1 cursor-pointer"
                     tabIndex="-1"
                   >
                     {showPassword ? (
@@ -140,22 +160,21 @@ export default function SignupPage() {
                 </div>
               </div>
 
-              {/* Confirm Password */}
               <div>
-                <label className="block text-sm font-bold text-foreground mb-1.5">Confirm Password</label>
+                <label className="block text-sm font-bold text-foreground mb-1.5">{t.auth.confirmPasswordLabel}</label>
                 <div className="relative">
                   <input
                     type={showConfirmPassword ? "text" : "password"}
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
                     required
-                    minLength={6}
-                    className="w-full px-4 py-3 pr-12 rounded-xl border border-gray-200 focus:border-primary-red focus:ring-2 focus:ring-primary-red/20 outline-none transition-all text-foreground bg-gray-50 focus:bg-white"
+                    minLength={8}
+                    className="w-full px-4 py-3 pr-12 rounded-xl border border-gray-200 dark:border-slate-700 focus:border-primary-red focus:ring-2 focus:ring-primary-red/20 outline-none transition-all text-foreground bg-gray-50 dark:bg-slate-800 focus:bg-white dark:focus:bg-slate-900"
                   />
                   <button
                     type="button"
                     onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 focus:outline-none p-1 cursor-pointer"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 focus:outline-none p-1 cursor-pointer"
                     tabIndex="-1"
                   >
                     {showConfirmPassword ? (
@@ -173,8 +192,7 @@ export default function SignupPage() {
               </div>
             </div>
 
-            {/* Terms and Conditions */}
-            <div className="pt-4 border-t border-gray-100">
+            <div className="pt-4 border-t border-gray-100 dark:border-slate-800">
               <label className="flex items-start gap-3 cursor-pointer group">
                 <div className="mt-1">
                   <input
@@ -182,22 +200,22 @@ export default function SignupPage() {
                     checked={termsAccepted}
                     onChange={(e) => setTermsAccepted(e.target.checked)}
                     required
-                    className="w-5 h-5 rounded border-gray-300 accent-primary-red cursor-pointer"
+                    className="w-5 h-5 rounded border-gray-300 dark:border-slate-600 accent-primary-red cursor-pointer"
                   />
                 </div>
                 <div className="text-sm text-text-secondary leading-relaxed">
-                  I have read and agree to the{" "}
+                  {t.auth.termsPrefix}{" "}
                   <button
                     type="button"
                     onClick={(e) => {
                       e.preventDefault();
                       setShowTermsPopup(true);
                     }}
-                    className="font-bold text-primary-red hover:underline focus:outline-none"
+                    className="font-bold text-primary-red hover:underline focus:outline-none cursor-pointer"
                   >
-                    Terms and Conditions
+                    {t.auth.termsLink}
                   </button>
-                  {" "}regarding data protection (Law 18-07).
+                  {" "}{t.auth.termsSuffix}
                 </div>
               </label>
             </div>
@@ -210,7 +228,7 @@ export default function SignupPage() {
               {loading ? (
                 <div className="w-6 h-6 border-2 border-white/30 border-t-white rounded-full animate-spin" />
               ) : (
-                "Create Account →"
+                t.auth.createAccountBtn
               )}
             </button>
           </form>

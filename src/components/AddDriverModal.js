@@ -1,56 +1,114 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { XMarkIcon } from "@/components/Icons";
+import { useEntrepriseData } from "@/context/EntrepriseDataContext";
 
-export default function AddDriverModal({ isOpen, onClose, onDriverAdded }) {
+export default function AddDriverModal({
+  isOpen,
+  onClose,
+  onDriverAdded,
+  onDriverUpdated,
+  initialDriver = null,
+}) {
+  const { t } = useEntrepriseData();
   const [errors, setErrors] = useState({});
+  const [submitError, setSubmitError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
   const [formData, setFormData] = useState({
     nom: "",
     telephone: "",
     numero_permis: "",
   });
 
+  useEffect(() => {
+    if (isOpen) {
+      setErrors({});
+      setSubmitError("");
+      if (initialDriver) {
+        setFormData({
+          nom: initialDriver.nom || "",
+          telephone: initialDriver.telephone || "",
+          numero_permis: initialDriver.numero_permis || "",
+        });
+      } else {
+        setFormData({ nom: "", telephone: "", numero_permis: "" });
+      }
+    }
+  }, [isOpen, initialDriver]);
+
   if (!isOpen) return null;
 
   const validateForm = () => {
     const newErrors = {};
-    if (!formData.nom.trim()) newErrors.nom = "Le nom complet est requis.";
-    if (!/^(0|5|6|7)\d{8,9}$/.test(formData.telephone)) {
-      newErrors.telephone = "Numéro algérien valide requis (ex: 0555123456).";
+    if (!formData.nom.trim()) newErrors.nom = t.drivers.errName;
+    const cleanedPhone = formData.telephone.replace(/[\s\-.()]/g, "");
+    if (!/^(0[567]\d{8}|\+213[567]\d{8})$/.test(cleanedPhone)) {
+      newErrors.telephone = t.drivers.errPhone;
     }
-    if (!/^[a-zA-Z0-9]{6,12}$/.test(formData.numero_permis)) {
-      newErrors.numero_permis = "Numéro de permis alphanumérique requis.";
+    if (!/^[a-zA-Z0-9]{6,40}$/.test(formData.numero_permis.trim())) {
+      newErrors.numero_permis = t.drivers.errLicense;
     }
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
+    setSubmitError("");
     if (!validateForm()) return;
-    if (onDriverAdded) onDriverAdded(formData);
-    setFormData({ nom: "", telephone: "", numero_permis: "" });
-    onClose();
+
+    setSubmitting(true);
+    try {
+      const payload = {
+        nom: formData.nom.trim(),
+        telephone: formData.telephone.replace(/[\s\-.()]/g, ""),
+        numero_permis: formData.numero_permis.trim().toUpperCase(),
+      };
+      const res = initialDriver
+        ? await onDriverUpdated?.(initialDriver.id, payload)
+        : await onDriverAdded?.(payload);
+      if (res && !res.ok) {
+        setSubmitError(res.error || t.common.unexpectedError);
+        return;
+      }
+      setFormData({ nom: "", telephone: "", numero_permis: "" });
+      onClose();
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
     <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto shadow-xl text-foreground">
-        <div className="flex justify-between items-center p-6 border-b border-gray-100 sticky top-0 bg-white z-10">
-          <h2 className="text-xl font-extrabold">Ajouter un Chauffeur</h2>
-          <button onClick={onClose} className="p-2 hover:bg-gray-100 rounded-full transition-colors">
+      <div className="bg-white dark:bg-dark-card rounded-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto shadow-xl text-foreground border border-gray-100 dark:border-slate-800">
+        <div className="flex justify-between items-center p-6 border-b border-gray-100 dark:border-slate-800 sticky top-0 bg-white dark:bg-dark-card z-10">
+          <h2 className="text-xl font-extrabold">
+            {initialDriver ? t.drivers.modalEditTitle : t.drivers.modalAddTitle}
+          </h2>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-2 hover:bg-gray-100 dark:hover:bg-slate-800 rounded-full transition-colors cursor-pointer"
+          >
             <XMarkIcon className="w-6 h-6 text-text-secondary" />
           </button>
         </div>
 
         <form onSubmit={handleSubmit} className="p-6 space-y-5">
+          {submitError && (
+            <div className="p-3 rounded-xl bg-primary-red/10 border border-primary-red/20 text-primary-red text-xs font-bold">
+              {submitError}
+            </div>
+          )}
+
           <div>
-            <label className="block text-sm font-bold mb-1.5">Nom complet *</label>
+            <label className="block text-sm font-bold mb-1.5">{t.drivers.fullNameLabel}</label>
             <input
               required
               type="text"
-              className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:border-primary-red"
+              maxLength={100}
+              className="w-full px-4 py-3 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-xl focus:outline-none focus:border-primary-red text-foreground"
               value={formData.nom}
               onChange={(e) => setFormData({ ...formData, nom: e.target.value })}
             />
@@ -58,25 +116,29 @@ export default function AddDriverModal({ isOpen, onClose, onDriverAdded }) {
           </div>
 
           <div>
-            <label className="block text-sm font-bold mb-1.5">Téléphone (identifiant Driver) *</label>
+            <label className="block text-sm font-bold mb-1.5">{t.drivers.phoneLabel}</label>
             <input
               required
               type="tel"
-              className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:border-primary-red"
+              className="w-full px-4 py-3 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-xl focus:outline-none focus:border-primary-red text-foreground"
               value={formData.telephone}
               onChange={(e) =>
-                setFormData({ ...formData, telephone: e.target.value.replace(/\D/g, "") })
+                setFormData({
+                  ...formData,
+                  telephone: e.target.value.replace(/[^\d+]/g, ""),
+                })
               }
             />
             {errors.telephone && <p className="text-xs text-primary-red mt-1">{errors.telephone}</p>}
           </div>
 
           <div>
-            <label className="block text-sm font-bold mb-1.5">Numéro de permis *</label>
+            <label className="block text-sm font-bold mb-1.5">{t.drivers.licenseLabel}</label>
             <input
               required
               type="text"
-              className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:border-primary-red uppercase"
+              maxLength={40}
+              className="w-full px-4 py-3 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-xl focus:outline-none focus:border-primary-red uppercase text-foreground"
               value={formData.numero_permis}
               onChange={(e) =>
                 setFormData({
@@ -90,19 +152,20 @@ export default function AddDriverModal({ isOpen, onClose, onDriverAdded }) {
             )}
           </div>
 
-          <div className="pt-4 border-t border-gray-100 flex justify-end gap-3">
+          <div className="pt-4 border-t border-gray-100 dark:border-slate-800 flex justify-end gap-3">
             <button
               type="button"
               onClick={onClose}
-              className="px-5 py-2.5 font-bold text-text-secondary hover:bg-gray-100 rounded-xl cursor-pointer"
+              className="px-5 py-2.5 font-bold text-text-secondary hover:bg-gray-100 dark:hover:bg-slate-800 rounded-xl cursor-pointer"
             >
-              Annuler
+              {t.common.cancel}
             </button>
             <button
               type="submit"
-              className="px-5 py-2.5 font-bold text-white bg-primary-red hover:bg-primary-red/90 rounded-xl shadow-sm cursor-pointer"
+              disabled={submitting}
+              className="px-5 py-2.5 font-bold text-white bg-primary-red hover:bg-primary-red/90 rounded-xl shadow-sm cursor-pointer disabled:opacity-60"
             >
-              Enregistrer
+              {submitting ? t.common.saving : t.common.save}
             </button>
           </div>
         </form>

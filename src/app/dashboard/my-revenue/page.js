@@ -1,27 +1,55 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useEntrepriseData } from "@/context/EntrepriseDataContext";
+import { getIntlLocale } from "@/lib/i18n";
+
+function getAlgiersDateString(dateInput) {
+  try {
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Africa/Algiers",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(dateInput ? new Date(dateInput) : new Date());
+  } catch {
+    return "";
+  }
+}
+
+function getAlgiersMonthString(dateInput) {
+  return getAlgiersDateString(dateInput).slice(0, 7);
+}
 
 export default function MyRevenuePage() {
-  const { transactions, routes, drivers, vehicles, settings } = useEntrepriseData();
-  const [period, setPeriod] = useState("mois"); // "jour" | "mois"
+  const { transactions, routes, drivers, vehicles, settings, loading, t } =
+    useEntrepriseData();
+  const [period, setPeriod] = useState("mois");
+  const [todayYmd, setTodayYmd] = useState("");
+  const [monthYm, setMonthYm] = useState("");
 
-  const themeMode = "light";
-  const cardCls = "bg-white border-gray-100 text-foreground";
+  useEffect(() => {
+    setTodayYmd(getAlgiersDateString());
+    setMonthYm(getAlgiersMonthString());
+  }, []);
+
+  const cardCls = "bg-white dark:bg-dark-card border-gray-100 dark:border-slate-800 text-foreground";
   const mutedCls = "text-text-secondary";
 
   const scoped =
     period === "jour"
-      ? transactions.filter((t) => t.date_paiement.startsWith("2026-12-03"))
-      : transactions;
+      ? todayYmd
+        ? transactions.filter((tr) => getAlgiersDateString(tr.date_paiement) === todayYmd)
+        : []
+      : monthYm
+      ? transactions.filter((tr) => getAlgiersMonthString(tr.date_paiement) === monthYm)
+      : [];
 
-  const totalAmount = scoped.reduce((sum, t) => sum + t.montant, 0);
+  const totalAmount = scoped.reduce((sum, tr) => sum + tr.montant, 0);
 
-  // Aggregation by Route
   const byRoute = routes
     .map((r) => {
-      const items = scoped.filter((t) => t.id_route === r.id);
+      const items = scoped.filter((tr) => tr.id_route === r.id);
       return {
         id: r.id,
         name: r.nom_route,
@@ -31,10 +59,9 @@ export default function MyRevenuePage() {
     })
     .filter((x) => x.tickets > 0);
 
-  // Aggregation by Driver (espèces encaissées)
   const byDriver = drivers
     .map((d) => {
-      const items = scoped.filter((t) => t.id_driver === d.id);
+      const items = scoped.filter((tr) => tr.id_driver === d.id);
       return {
         id: d.id,
         name: d.nom,
@@ -49,11 +76,9 @@ export default function MyRevenuePage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
-            Revenus & Transactions Cash
+            {t.revenue.title}
           </h1>
-          <p className={`text-sm mt-1 ${mutedCls}`}>
-            Suivi des encaissements en espèces confirmés à bord (DA).
-          </p>
+          <p className={`text-sm mt-1 ${mutedCls}`}>{t.revenue.subtitle}</p>
         </div>
 
         <div className="flex gap-2">
@@ -63,7 +88,7 @@ export default function MyRevenuePage() {
               period === "jour" ? "bg-primary-red text-white" : `${cardCls} border`
             }`}
           >
-            Aujourd&apos;hui
+            {t.revenue.today}
           </button>
           <button
             onClick={() => setPeriod("mois")}
@@ -71,7 +96,7 @@ export default function MyRevenuePage() {
               period === "mois" ? "bg-primary-red text-white" : `${cardCls} border`
             }`}
           >
-            Ce mois
+            {t.revenue.thisMonth}
           </button>
         </div>
       </div>
@@ -79,99 +104,131 @@ export default function MyRevenuePage() {
       {/* Summary Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className={`p-5 rounded-2xl border shadow-sm ${cardCls}`}>
-          <p className={`text-xs font-bold uppercase ${mutedCls}`}>Total encaissé</p>
+          <p className={`text-xs font-bold uppercase ${mutedCls}`}>{t.revenue.totalCollected}</p>
           <p className="text-3xl font-extrabold mt-2 text-primary-red">
-            {totalAmount.toLocaleString()} DA
+            {totalAmount.toLocaleString()} {t.common.da}
           </p>
         </div>
         <div className={`p-5 rounded-2xl border shadow-sm ${cardCls}`}>
-          <p className={`text-xs font-bold uppercase ${mutedCls}`}>Tickets payés</p>
+          <p className={`text-xs font-bold uppercase ${mutedCls}`}>{t.revenue.paidTickets}</p>
           <p className="text-3xl font-extrabold mt-2">{scoped.length}</p>
         </div>
         <div className={`p-5 rounded-2xl border shadow-sm ${cardCls}`}>
-          <p className={`text-xs font-bold uppercase ${mutedCls}`}>Mode de paiement</p>
-          <p className="text-xl font-extrabold mt-2 text-green">Cash à bord uniquement</p>
+          <p className={`text-xs font-bold uppercase ${mutedCls}`}>{t.revenue.paymentMode}</p>
+          <p className="text-xl font-extrabold mt-2 text-green">{t.revenue.cashOnBoardOnly}</p>
         </div>
       </div>
 
       {/* Aggregations */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className={`p-6 rounded-2xl border shadow-sm space-y-4 ${cardCls}`}>
-          <h2 className="font-extrabold text-base">Par Ligne</h2>
-          {byRoute.map((item) => (
-            <div key={item.id} className="space-y-1">
-              <div className="flex justify-between text-sm">
-                <span className="font-bold">{item.name}</span>
-                <span className="font-extrabold">{item.total} DA ({item.tickets} tickets)</span>
+          <h2 className="font-extrabold text-base">{t.revenue.byRoute}</h2>
+          {byRoute.length === 0 ? (
+            <p className={`text-xs ${mutedCls}`}>{t.revenue.empty}</p>
+          ) : (
+            byRoute.map((item) => (
+              <div key={item.id} className="space-y-1">
+                <div className="flex justify-between text-sm">
+                  <span className="font-bold">{item.name}</span>
+                  <span className="font-extrabold">
+                    {item.total.toLocaleString()} {t.common.da} ({item.tickets} {t.revenue.tickets})
+                  </span>
+                </div>
+                <div className="w-full h-2.5 rounded-full bg-gray-200/70 dark:bg-slate-700 overflow-hidden">
+                  <div
+                    className="h-full bg-gradient-to-r from-primary-red to-primary-orange rounded-full"
+                    style={{ width: `${Math.round((item.total / Math.max(totalAmount, 1)) * 100)}%` }}
+                  />
+                </div>
               </div>
-              <div className="w-full h-2.5 rounded-full bg-gray-200/70 overflow-hidden">
-                <div
-                  className="h-full bg-gradient-to-r from-primary-red to-primary-orange rounded-full"
-                  style={{ width: `${Math.round((item.total / Math.max(totalAmount, 1)) * 100)}%` }}
-                />
-              </div>
-            </div>
-          ))}
+            ))
+          )}
         </div>
 
         <div className={`p-6 rounded-2xl border shadow-sm space-y-4 ${cardCls}`}>
-          <h2 className="font-extrabold text-base">Espèces encaissées par Chauffeur</h2>
-          {byDriver.map((item) => (
-            <div key={item.id} className="space-y-1">
-              <div className="flex justify-between text-sm">
-                <span className="font-bold">{item.name}</span>
-                <span className="font-extrabold text-green">{item.total} DA ({item.tickets} tickets)</span>
+          <h2 className="font-extrabold text-base">{t.revenue.byDriver}</h2>
+          {byDriver.length === 0 ? (
+            <p className={`text-xs ${mutedCls}`}>{t.revenue.empty}</p>
+          ) : (
+            byDriver.map((item) => (
+              <div key={item.id} className="space-y-1">
+                <div className="flex justify-between text-sm">
+                  <span className="font-bold">{item.name}</span>
+                  <span className="font-extrabold text-green">
+                    {item.total.toLocaleString()} {t.common.da} ({item.tickets} {t.revenue.tickets})
+                  </span>
+                </div>
+                <div className="w-full h-2.5 rounded-full bg-gray-200/70 dark:bg-slate-700 overflow-hidden">
+                  <div
+                    className="h-full bg-green rounded-full"
+                    style={{ width: `${Math.round((item.total / Math.max(totalAmount, 1)) * 100)}%` }}
+                  />
+                </div>
               </div>
-              <div className="w-full h-2.5 rounded-full bg-gray-200/70 overflow-hidden">
-                <div
-                  className="h-full bg-green rounded-full"
-                  style={{ width: `${Math.round((item.total / Math.max(totalAmount, 1)) * 100)}%` }}
-                />
-              </div>
-            </div>
-          ))}
+            ))
+          )}
         </div>
       </div>
 
       {/* Journal */}
       <div className={`rounded-2xl border shadow-sm overflow-hidden ${cardCls}`}>
-        <div className="px-6 py-4 border-b border-gray-100">
-          <h2 className="font-extrabold text-base">Journal des paiements</h2>
+        <div className="px-6 py-4 border-b border-gray-100 dark:border-slate-800">
+          <h2 className="font-extrabold text-base">{t.revenue.journalTitle}</h2>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="border-b bg-gray-50 border-gray-100">
-                <th className={`px-6 py-3 text-xs font-bold uppercase ${mutedCls}`}>Ticket</th>
-                <th className={`px-6 py-3 text-xs font-bold uppercase ${mutedCls}`}>Client</th>
-                <th className={`px-6 py-3 text-xs font-bold uppercase ${mutedCls}`}>Chauffeur / Bus</th>
-                <th className={`px-6 py-3 text-xs font-bold uppercase ${mutedCls}`}>Route</th>
-                <th className={`px-6 py-3 text-xs font-bold uppercase ${mutedCls}`}>Date</th>
-                <th className={`px-6 py-3 text-xs font-bold uppercase text-right ${mutedCls}`}>Montant</th>
+              <tr className="border-b bg-gray-50 dark:bg-slate-800/60 border-gray-100 dark:border-slate-800">
+                <th className={`px-6 py-3 text-xs font-bold uppercase ${mutedCls}`}>{t.revenue.colTicket}</th>
+                <th className={`px-6 py-3 text-xs font-bold uppercase ${mutedCls}`}>{t.revenue.colClient}</th>
+                <th className={`px-6 py-3 text-xs font-bold uppercase ${mutedCls}`}>{t.revenue.colDriverBus}</th>
+                <th className={`px-6 py-3 text-xs font-bold uppercase ${mutedCls}`}>{t.revenue.colRoute}</th>
+                <th className={`px-6 py-3 text-xs font-bold uppercase ${mutedCls}`}>{t.revenue.colDate}</th>
+                <th className={`px-6 py-3 text-xs font-bold uppercase text-right ${mutedCls}`}>{t.revenue.colAmount}</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-gray-100">
-              {scoped.map((t) => {
-                const drv = drivers.find((d) => d.id === t.id_driver);
-                const veh = vehicles.find((v) => v.id === t.id_vehicule);
-                const route = routes.find((r) => r.id === t.id_route);
-                return (
-                  <tr key={t.id}>
-                    <td className="px-6 py-3.5 font-mono text-xs font-bold">{t.id_ticket}</td>
-                    <td className="px-6 py-3.5 text-sm font-semibold">{t.client_nom}</td>
-                    <td className={`px-6 py-3.5 text-xs ${mutedCls}`}>
-                      {drv?.nom} • {veh?.matricule}
-                    </td>
-                    <td className="px-6 py-3.5 text-xs font-medium">{route?.nom_route}</td>
-                    <td className={`px-6 py-3.5 text-xs ${mutedCls}`}>
-                      {new Date(t.date_paiement).toLocaleString("fr-FR")}
-                    </td>
-                    <td className="px-6 py-3.5 text-right font-extrabold text-green">
-                      +{t.montant} DA
-                    </td>
-                  </tr>
-                );
-              })}
+            <tbody className="divide-y divide-gray-100 dark:divide-slate-800">
+              {loading && scoped.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className={`px-6 py-8 text-center text-sm ${mutedCls}`}>
+                    {t.common.loading}
+                  </td>
+                </tr>
+              ) : scoped.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className={`px-6 py-8 text-center text-sm ${mutedCls}`}>
+                    {t.revenue.empty}
+                  </td>
+                </tr>
+              ) : (
+                scoped.map((tr) => {
+                  const drv = drivers.find((d) => d.id === tr.id_driver);
+                  const veh = vehicles.find((v) => v.id === tr.id_vehicule);
+                  const route = routes.find((r) => r.id === tr.id_route);
+                  return (
+                    <tr key={tr.id} className="hover:bg-gray-50/60 dark:hover:bg-slate-800/40">
+                      <td className="px-6 py-3.5 font-mono text-xs font-bold">{tr.id_ticket}</td>
+                      <td className="px-6 py-3.5 text-sm font-semibold">{tr.client_nom}</td>
+                      <td className={`px-6 py-3.5 text-xs ${mutedCls}`}>
+                        {drv?.nom || tr.recu?.nom_driver || tr.id_driver} •{" "}
+                        {veh?.matricule || tr.recu?.matricule || tr.id_vehicule}
+                      </td>
+                      <td className="px-6 py-3.5 text-xs font-medium">
+                        {route?.nom_route || tr.recu?.nom_route || tr.id_route}
+                      </td>
+                      <td className={`px-6 py-3.5 text-xs ${mutedCls}`}>
+                        {new Date(tr.date_paiement).toLocaleString(
+                          getIntlLocale(settings.locale),
+                          { timeZone: "Africa/Algiers" }
+                        )}
+                      </td>
+                      <td className="px-6 py-3.5 text-right font-extrabold text-green">
+                        +{tr.montant} {t.common.da}
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
             </tbody>
           </table>
         </div>

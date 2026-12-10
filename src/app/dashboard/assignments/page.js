@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useEntrepriseData } from "@/context/EntrepriseDataContext";
 import {
   CalendarIcon,
@@ -8,6 +8,22 @@ import {
   ExclamationTriangleIcon,
   CheckCircleIcon,
 } from "@/components/Icons";
+
+const WEEKDAY_NUMS = [7, 1, 2, 3, 4, 5, 6]; // Sun, Mon..Sat
+
+function getDefaultDateTimeLocal() {
+  const d = new Date(Date.now() + 2 * 3600 * 1000);
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(
+    d.getHours()
+  )}:${pad(d.getMinutes())}`;
+}
+
+function getTodayYmd() {
+  const d = new Date();
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
 
 export default function AssignmentsPage() {
   const {
@@ -21,85 +37,144 @@ export default function AssignmentsPage() {
     addModele,
     toggleModele,
     resolveBreakdown,
-    settings,
+    t,
   } = useEntrepriseData();
 
-  const [tab, setTab] = useState("planifier"); // "planifier" | "recurrence" | "secours"
+  const [tab, setTab] = useState("planifier");
   const [feedback, setFeedback] = useState(null);
+  const [submitting, setSubmitting] = useState(false);
 
-  // Schedule trip state
   const activeRoutes = routes.filter((r) => r.statut === "ACTIVE");
-  const [idRoute, setIdRoute] = useState(activeRoutes[0]?.id || "");
-  const [idVehicule, setIdVehicule] = useState(vehicles[0]?.id || "");
-  const [idDriver, setIdDriver] = useState(drivers[0]?.id || "");
-  const [dateDepart, setDateDepart] = useState("2026-12-04T08:00");
+  const [idRoute, setIdRoute] = useState("");
+  const [idVehicule, setIdVehicule] = useState("");
+  const [idDriver, setIdDriver] = useState("");
+  const [dateDepart, setDateDepart] = useState("");
 
-  // Recurrence state
+  // Recurrence state (1=Mon .. 7=Sun)
   const [heureRec, setHeureRec] = useState("07:00");
-  const [joursRec, setJoursRec] = useState(["Dim", "Lun", "Mar", "Mer", "Jeu"]);
+  const [dateDebut, setDateDebut] = useState("");
+  const [dateFin, setDateFin] = useState("");
+  const [joursRec, setJoursRec] = useState([7, 1, 2, 3, 4]);
 
   // Breakdown rescue state
-  const brokenTrajets = trajets.filter((t) => t.statut === "EN_PANNE");
+  const brokenTrajets = trajets.filter((tr) => tr.statut === "EN_PANNE");
   const freeVehicles = vehicles.filter((v) => v.etat === "LIBRE");
   const availableDrivers = drivers.filter((d) => d.statut === "DISPONIBLE");
-  const [rescueVehId, setRescueVehId] = useState(freeVehicles[0]?.id || "");
+  const [rescueVehId, setRescueVehId] = useState("");
   const [rescueDrvId, setRescueDrvId] = useState("");
 
-  const themeMode = "light";
-  const cardCls = "bg-white border-gray-100 text-foreground";
+  useEffect(() => {
+    setDateDepart((prev) => prev || getDefaultDateTimeLocal());
+    setDateDebut((prev) => prev || getTodayYmd());
+  }, []);
+
+  useEffect(() => {
+    if (!idRoute && activeRoutes.length > 0) setIdRoute(activeRoutes[0].id);
+  }, [activeRoutes, idRoute]);
+
+  useEffect(() => {
+    if (!idVehicule && vehicles.length > 0) setIdVehicule(vehicles[0].id);
+  }, [vehicles, idVehicule]);
+
+  useEffect(() => {
+    if (!idDriver && drivers.length > 0) setIdDriver(drivers[0].id);
+  }, [drivers, idDriver]);
+
+  useEffect(() => {
+    if (!rescueVehId && freeVehicles.length > 0) setRescueVehId(freeVehicles[0].id);
+  }, [freeVehicles, rescueVehId]);
+
+  const cardCls = "bg-white dark:bg-dark-card border-gray-100 dark:border-slate-800 text-foreground";
   const mutedCls = "text-text-secondary";
 
-  const handleSchedule = (e) => {
+  const handleSchedule = async (e) => {
     e.preventDefault();
-    const res = scheduleTrajet({
-      id_route: idRoute,
-      id_vehicule: idVehicule,
-      id_driver: idDriver,
-      date_heure_depart_prevue: dateDepart,
-    });
-    if (!res.ok) {
-      setFeedback({ type: "error", text: res.error });
-    } else {
-      setFeedback({
-        type: "success",
-        text: `Trajet ${res.trajet.id} planifié avec succès (${res.trajet.tarif} DA).`,
+    setFeedback(null);
+    if (!idRoute || !idVehicule || !idDriver || !dateDepart) {
+      setFeedback({ type: "error", text: t.common.requiredField });
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const res = await scheduleTrajet({
+        id_route: idRoute,
+        id_vehicule: idVehicule,
+        id_driver: idDriver,
+        date_heure_depart_prevue: dateDepart,
       });
+      if (!res.ok) {
+        setFeedback({ type: "error", text: res.error });
+      } else {
+        setFeedback({
+          type: "success",
+          text: `${t.assignments.tripPlannedSuccess} (${res.trajet.id} • ${res.trajet.tarif} ${t.common.da}).`,
+        });
+      }
+    } finally {
+      setSubmitting(false);
     }
   };
 
-  const handleAddModele = (e) => {
+  const handleAddModele = async (e) => {
     e.preventDefault();
-    addModele({
-      id_route: idRoute,
-      id_vehicule: idVehicule,
-      id_driver: idDriver,
-      heure_depart_prevue: heureRec,
-      jours_semaine: joursRec,
-      date_debut: "2026-12-04",
-      date_fin: "2027-06-30",
-    });
-    setFeedback({ type: "success", text: "Modèle récurrent créé." });
-  };
-
-  const handleRescue = (trajetId) => {
-    const res = resolveBreakdown({
-      trajetId,
-      newVehicleId: rescueVehId,
-      newDriverId: rescueDrvId || null,
-    });
-    if (!res.ok) {
-      setFeedback({ type: "error", text: res.error });
-    } else {
-      setFeedback({
-        type: "success",
-        text: `Trajet ${trajetId} repris ! Les QR Codes clients restent valides.`,
+    setFeedback(null);
+    if (!idRoute || !idVehicule || !idDriver || !heureRec || !dateDebut) {
+      setFeedback({ type: "error", text: t.common.requiredField });
+      return;
+    }
+    if (joursRec.length === 0) {
+      setFeedback({ type: "error", text: t.assignments.selectDaysError });
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const res = await addModele({
+        id_route: idRoute,
+        id_vehicule: idVehicule,
+        id_driver: idDriver,
+        heure_depart_prevue: heureRec,
+        jours_semaine: joursRec,
+        date_debut: dateDebut,
+        date_fin: dateFin || null,
       });
+      if (!res.ok) {
+        setFeedback({ type: "error", text: res.error });
+      } else {
+        setFeedback({ type: "success", text: t.assignments.templateCreated });
+      }
+    } finally {
+      setSubmitting(false);
     }
   };
 
-  const toggleDay = (day) => {
+  const handleRescue = async (trajetId) => {
+    if (!rescueVehId) {
+      setFeedback({ type: "error", text: t.assignments.noFreeVehicle });
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const res = await resolveBreakdown({
+        trajetId,
+        newVehicleId: rescueVehId,
+        newDriverId: rescueDrvId || null,
+      });
+      if (!res.ok) {
+        setFeedback({ type: "error", text: res.error });
+      } else {
+        setFeedback({
+          type: "success",
+          text: `${t.assignments.rescueSuccess} (${trajetId})`,
+        });
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const toggleDay = (dayNum) => {
     setJoursRec((prev) =>
-      prev.includes(day) ? prev.filter((d) => d !== day) : [...prev, day]
+      prev.includes(dayNum) ? prev.filter((d) => d !== dayNum) : [...prev, dayNum]
     );
   };
 
@@ -107,11 +182,9 @@ export default function AssignmentsPage() {
     <div className="p-4 sm:p-8 space-y-6">
       <div>
         <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
-          Planification, Récurrence & Secours
+          {t.assignments.title}
         </h1>
-        <p className={`text-sm mt-1 ${mutedCls}`}>
-          Programmez vos trajets sans chevauchement horaire, gérez les modèles récurrents et intervenez sur les pannes.
-        </p>
+        <p className={`text-sm mt-1 ${mutedCls}`}>{t.assignments.subtitle}</p>
       </div>
 
       {/* Tabs */}
@@ -119,35 +192,29 @@ export default function AssignmentsPage() {
         <button
           onClick={() => setTab("planifier")}
           className={`px-4 py-2.5 rounded-xl text-sm font-bold flex items-center gap-2 transition cursor-pointer ${
-            tab === "planifier"
-              ? "bg-primary-red text-white shadow-sm"
-              : `${cardCls} border`
+            tab === "planifier" ? "bg-primary-red text-white shadow-sm" : `${cardCls} border`
           }`}
         >
           <CalendarIcon className="w-4 h-4" />
-          Planifier un trajet
+          {t.assignments.tabPlan}
         </button>
         <button
           onClick={() => setTab("recurrence")}
           className={`px-4 py-2.5 rounded-xl text-sm font-bold flex items-center gap-2 transition cursor-pointer ${
-            tab === "recurrence"
-              ? "bg-primary-red text-white shadow-sm"
-              : `${cardCls} border`
+            tab === "recurrence" ? "bg-primary-red text-white shadow-sm" : `${cardCls} border`
           }`}
         >
           <ArrowPathIcon className="w-4 h-4" />
-          Récurrence ({modeles.length})
+          {t.assignments.tabRecurrence} ({modeles.length})
         </button>
         <button
           onClick={() => setTab("secours")}
           className={`px-4 py-2.5 rounded-xl text-sm font-bold flex items-center gap-2 transition cursor-pointer ${
-            tab === "secours"
-              ? "bg-primary-red text-white shadow-sm"
-              : `${cardCls} border`
+            tab === "secours" ? "bg-primary-red text-white shadow-sm" : `${cardCls} border`
           }`}
         >
           <ExclamationTriangleIcon className="w-4 h-4" />
-          Action de secours ({brokenTrajets.length})
+          {t.assignments.tabRescue} ({brokenTrajets.length})
         </button>
       </div>
 
@@ -168,59 +235,62 @@ export default function AssignmentsPage() {
 
       {tab === "planifier" && (
         <form onSubmit={handleSchedule} className={`rounded-2xl border p-6 shadow-sm space-y-5 max-w-3xl ${cardCls}`}>
-          <h2 className="text-lg font-extrabold">Nouveau Trajet Ponctuel</h2>
+          <h2 className="text-lg font-extrabold">{t.assignments.newTripTitle}</h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
             <div>
-              <label className="block text-sm font-bold mb-1.5">Ligne / Route</label>
+              <label className="block text-sm font-bold mb-1.5">{t.assignments.routeLabel}</label>
               <select
+                required
                 value={idRoute}
                 onChange={(e) => setIdRoute(e.target.value)}
-                className="w-full px-4 py-3 rounded-xl border border-gray-200 bg-gray-50 text-foreground"
+                className="w-full px-4 py-3 rounded-xl border border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-800 text-foreground"
               >
                 {activeRoutes.map((r) => (
                   <option key={r.id} value={r.id}>
-                    {r.nom_route} ({r.tarif} DA • {r.duree_estimee_min} min)
+                    {r.nom_route} ({r.tarif} {t.common.da} • {r.duree_estimee_min} {t.common.min})
                   </option>
                 ))}
               </select>
             </div>
 
             <div>
-              <label className="block text-sm font-bold mb-1.5">Date & Heure de départ</label>
+              <label className="block text-sm font-bold mb-1.5">{t.assignments.departureLabel}</label>
               <input
                 type="datetime-local"
                 required
                 value={dateDepart}
                 onChange={(e) => setDateDepart(e.target.value)}
-                className="w-full px-4 py-3 rounded-xl border border-gray-200 bg-gray-50 text-foreground"
+                className="w-full px-4 py-3 rounded-xl border border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-800 text-foreground"
               />
             </div>
 
             <div>
-              <label className="block text-sm font-bold mb-1.5">Véhicule</label>
+              <label className="block text-sm font-bold mb-1.5">{t.assignments.vehicleLabel}</label>
               <select
+                required
                 value={idVehicule}
                 onChange={(e) => setIdVehicule(e.target.value)}
-                className="w-full px-4 py-3 rounded-xl border border-gray-200 bg-gray-50 text-foreground"
+                className="w-full px-4 py-3 rounded-xl border border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-800 text-foreground"
               >
                 {vehicles.map((v) => (
                   <option key={v.id} value={v.id}>
-                    {v.matricule} — {v.modele} ({v.capacite_max} pl.) [{v.etat}]
+                    {v.matricule} — {v.modele} ({v.capacite_max}) [{t.statuses[v.etat] || v.etat}]
                   </option>
                 ))}
               </select>
             </div>
 
             <div>
-              <label className="block text-sm font-bold mb-1.5">Chauffeur</label>
+              <label className="block text-sm font-bold mb-1.5">{t.assignments.driverLabel}</label>
               <select
+                required
                 value={idDriver}
                 onChange={(e) => setIdDriver(e.target.value)}
-                className="w-full px-4 py-3 rounded-xl border border-gray-200 bg-gray-50 text-foreground"
+                className="w-full px-4 py-3 rounded-xl border border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-800 text-foreground"
               >
                 {drivers.map((d) => (
                   <option key={d.id} value={d.id}>
-                    {d.nom} [{d.statut}]
+                    {d.nom} [{t.statuses[d.statut] || d.statut}]
                   </option>
                 ))}
               </select>
@@ -229,9 +299,10 @@ export default function AssignmentsPage() {
 
           <button
             type="submit"
-            className="px-6 py-3 rounded-xl bg-primary-red text-white font-bold text-sm hover:bg-primary-red/90 transition cursor-pointer"
+            disabled={submitting || activeRoutes.length === 0 || vehicles.length === 0 || drivers.length === 0}
+            className="px-6 py-3 rounded-xl bg-primary-red text-white font-bold text-sm hover:bg-primary-red/90 transition cursor-pointer disabled:opacity-60"
           >
-            Valider et Planifier le trajet
+            {submitting ? t.common.saving : t.assignments.validatePlanBtn}
           </button>
         </form>
       )}
@@ -239,13 +310,14 @@ export default function AssignmentsPage() {
       {tab === "recurrence" && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <form onSubmit={handleAddModele} className={`rounded-2xl border p-6 shadow-sm space-y-4 ${cardCls}`}>
-            <h2 className="text-lg font-extrabold">Créer un Modèle Récurrent</h2>
+            <h2 className="text-lg font-extrabold">{t.assignments.createTemplateTitle}</h2>
             <div>
-              <label className="block text-sm font-bold mb-1.5">Route</label>
+              <label className="block text-sm font-bold mb-1.5">{t.assignments.routeLabel}</label>
               <select
+                required
                 value={idRoute}
                 onChange={(e) => setIdRoute(e.target.value)}
-                className="w-full px-4 py-2.5 rounded-xl border border-gray-200 bg-gray-50 text-foreground"
+                className="w-full px-4 py-2.5 rounded-xl border border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-800 text-foreground"
               >
                 {activeRoutes.map((r) => (
                   <option key={r.id} value={r.id}>
@@ -256,11 +328,12 @@ export default function AssignmentsPage() {
             </div>
             <div className="grid grid-cols-2 gap-4">
               <div>
-                <label className="block text-sm font-bold mb-1.5">Véhicule</label>
+                <label className="block text-sm font-bold mb-1.5">{t.assignments.vehicleLabel}</label>
                 <select
+                  required
                   value={idVehicule}
                   onChange={(e) => setIdVehicule(e.target.value)}
-                  className="w-full px-4 py-2.5 rounded-xl border border-gray-200 bg-gray-50 text-foreground"
+                  className="w-full px-4 py-2.5 rounded-xl border border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-800 text-foreground"
                 >
                   {vehicles.map((v) => (
                     <option key={v.id} value={v.id}>
@@ -270,11 +343,12 @@ export default function AssignmentsPage() {
                 </select>
               </div>
               <div>
-                <label className="block text-sm font-bold mb-1.5">Chauffeur</label>
+                <label className="block text-sm font-bold mb-1.5">{t.assignments.driverLabel}</label>
                 <select
+                  required
                   value={idDriver}
                   onChange={(e) => setIdDriver(e.target.value)}
-                  className="w-full px-4 py-2.5 rounded-xl border border-gray-200 bg-gray-50 text-foreground"
+                  className="w-full px-4 py-2.5 rounded-xl border border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-800 text-foreground"
                 >
                   {drivers.map((d) => (
                     <option key={d.id} value={d.id}>
@@ -284,70 +358,102 @@ export default function AssignmentsPage() {
                 </select>
               </div>
             </div>
-            <div>
-              <label className="block text-sm font-bold mb-1.5">Heure de départ</label>
-              <input
-                type="time"
-                value={heureRec}
-                onChange={(e) => setHeureRec(e.target.value)}
-                className="w-full px-4 py-2.5 rounded-xl border border-gray-200 bg-gray-50 text-foreground"
-              />
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label className="block text-sm font-bold mb-1.5">{t.assignments.departureTimeLabel}</label>
+                <input
+                  type="time"
+                  required
+                  value={heureRec}
+                  onChange={(e) => setHeureRec(e.target.value)}
+                  className="w-full px-3 py-2.5 rounded-xl border border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-800 text-foreground"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-bold mb-1.5">{t.assignments.startDateLabel}</label>
+                <input
+                  type="date"
+                  required
+                  value={dateDebut}
+                  onChange={(e) => setDateDebut(e.target.value)}
+                  className="w-full px-3 py-2.5 rounded-xl border border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-800 text-foreground"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-bold mb-1.5">{t.assignments.endDateLabel}</label>
+                <input
+                  type="date"
+                  value={dateFin}
+                  onChange={(e) => setDateFin(e.target.value)}
+                  className="w-full px-3 py-2.5 rounded-xl border border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-800 text-foreground"
+                />
+              </div>
             </div>
             <div>
-              <label className="block text-sm font-bold mb-2">Jours de semaine</label>
+              <label className="block text-sm font-bold mb-2">{t.assignments.weekdaysLabel}</label>
               <div className="flex flex-wrap gap-2">
-                {["Dim", "Lun", "Mar", "Mer", "Jeu", "Ven", "Sam"].map((day) => (
+                {WEEKDAY_NUMS.map((dayNum) => (
                   <button
-                    key={day}
+                    key={dayNum}
                     type="button"
-                    onClick={() => toggleDay(day)}
+                    onClick={() => toggleDay(dayNum)}
                     className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer ${
-                      joursRec.includes(day)
+                      joursRec.includes(dayNum)
                         ? "bg-primary-red text-white"
-                        : "bg-gray-100 text-gray-700"
+                        : "bg-gray-100 dark:bg-slate-800 text-gray-700 dark:text-gray-300"
                     }`}
                   >
-                    {day}
+                    {t.days[dayNum]}
                   </button>
                 ))}
               </div>
             </div>
             <button
               type="submit"
-              className="w-full py-3 rounded-xl bg-primary-red text-white font-bold text-sm hover:bg-primary-red/90 cursor-pointer"
+              disabled={submitting}
+              className="w-full py-3 rounded-xl bg-primary-red text-white font-bold text-sm hover:bg-primary-red/90 cursor-pointer disabled:opacity-60"
             >
-              Enregistrer le modèle
+              {submitting ? t.common.saving : t.assignments.saveTemplateBtn}
             </button>
           </form>
 
           <div className="space-y-4">
-            {modeles.map((m) => {
-              const r = routes.find((x) => x.id === m.id_route);
-              const v = vehicles.find((x) => x.id === m.id_vehicule);
-              const d = drivers.find((x) => x.id === m.id_driver);
-              return (
-                <div key={m.id} className={`rounded-2xl border p-5 shadow-sm flex items-center justify-between gap-4 ${cardCls}`}>
-                  <div>
-                    <div className="flex items-center gap-2 mb-1">
-                      <span className="font-mono text-xs font-bold text-primary-red">{m.id}</span>
-                      <span className="font-bold text-sm">{m.heure_depart_prevue}</span>
+            {modeles.length === 0 ? (
+              <div className={`rounded-2xl border p-8 text-center text-sm ${cardCls} ${mutedCls}`}>
+                {t.assignments.noTemplates}
+              </div>
+            ) : (
+              modeles.map((m) => {
+                const r = routes.find((x) => x.id === m.id_route);
+                const v = vehicles.find((x) => x.id === m.id_vehicule);
+                const d = drivers.find((x) => x.id === m.id_driver);
+                const dayLabels = (m.jours_semaine || []).map((n) => t.days[n] || n).join(", ");
+                return (
+                  <div key={m.id} className={`rounded-2xl border p-5 shadow-sm flex items-center justify-between gap-4 ${cardCls}`}>
+                    <div>
+                      <div className="flex items-center gap-2 mb-1">
+                        <span className="font-mono text-xs font-bold text-primary-red">{m.id}</span>
+                        <span className="font-bold text-sm">{m.heure_depart_prevue}</span>
+                      </div>
+                      <p className="font-bold text-sm">{r?.nom_route || m.id_route}</p>
+                      <p className={`text-xs mt-1 ${mutedCls}`}>
+                        {v?.matricule || m.id_vehicule} • {d?.nom || m.id_driver} • {dayLabels}
+                      </p>
                     </div>
-                    <p className="font-bold text-sm">{r?.nom_route}</p>
-                    <p className={`text-xs mt-1 ${mutedCls}`}>
-                      {v?.matricule} • {d?.nom} • {m.jours_semaine.join(", ")}
-                    </p>
+                    <button
+                      onClick={() => toggleModele(m.id)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer ${
+                        m.actif
+                          ? "bg-green/15 text-green"
+                          : "bg-gray-200 dark:bg-slate-700 text-gray-600 dark:text-gray-300"
+                      }`}
+                    >
+                      {m.actif ? t.assignments.activeLabel : t.assignments.pausedLabel}
+                    </button>
                   </div>
-                  <button
-                    onClick={() => toggleModele(m.id)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer ${
-                      m.actif ? "bg-green/15 text-green" : "bg-gray-200 text-gray-600"
-                    }`}
-                  >
-                    {m.actif ? "Actif" : "En pause"}
-                  </button>
-                </div>
-              );
-            })}
+                );
+              })
+            )}
           </div>
         </div>
       )}
@@ -357,68 +463,72 @@ export default function AssignmentsPage() {
           {brokenTrajets.length === 0 ? (
             <div className={`rounded-2xl border p-10 text-center ${cardCls}`}>
               <CheckCircleIcon className="w-10 h-10 text-green mx-auto mb-3" />
-              <h3 className="font-bold text-lg">Aucune panne active</h3>
-              <p className={`text-sm mt-1 ${mutedCls}`}>
-                Tous les trajets en cours fonctionnent normalement.
-              </p>
+              <h3 className="font-bold text-lg">{t.assignments.noBreakdownTitle}</h3>
+              <p className={`text-sm mt-1 ${mutedCls}`}>{t.assignments.noBreakdownDesc}</p>
             </div>
           ) : (
-            brokenTrajets.map((t) => {
-              const route = routes.find((r) => r.id === t.id_route);
-              const veh = vehicles.find((v) => v.id === t.id_vehicule);
-              const drv = drivers.find((d) => d.id === t.id_driver);
-              const inc = incidents.find((i) => i.id_trajet === t.id && i.statut === "OUVERT");
-              const occupied = t.capacite_max - t.places_disponibles;
+            brokenTrajets.map((tr) => {
+              const route = routes.find((r) => r.id === tr.id_route);
+              const veh = vehicles.find((v) => v.id === tr.id_vehicule);
+              const drv = drivers.find((d) => d.id === tr.id_driver);
+              const inc = incidents.find((i) => i.id_trajet === tr.id && i.statut === "OUVERT");
+              const occupied = Math.max(0, tr.capacite_max - tr.places_disponibles);
 
               return (
-                <div key={t.id} className={`rounded-2xl border border-primary-red/30 p-6 shadow-sm space-y-4 ${cardCls}`}>
+                <div key={tr.id} className={`rounded-2xl border border-primary-red/30 p-6 shadow-sm space-y-4 ${cardCls}`}>
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <div>
                       <span className="text-xs font-extrabold uppercase text-primary-red">
-                        INCIDENT {inc?.id} • TRAJET {t.id}
+                        {t.assignments.incidentLabel} {inc?.id || "-"} • {t.assignments.tripLabel} {tr.id}
                       </span>
-                      <h3 className="text-lg font-extrabold mt-0.5">{route?.nom_route}</h3>
+                      <h3 className="text-lg font-extrabold mt-0.5">{route?.nom_route || tr.id_route}</h3>
                       <p className={`text-xs mt-1 ${mutedCls}`}>
-                        Bus en panne : <strong>{veh?.matricule}</strong> • Chauffeur :{" "}
-                        <strong>{drv?.nom}</strong> • Tickets actifs à reprendre :{" "}
-                        <strong>{occupied}</strong>
+                        {t.assignments.brokenBusLabel} : <strong>{veh?.matricule || tr.id_vehicule}</strong> •{" "}
+                        {t.assignments.driverLabel} : <strong>{drv?.nom || tr.id_driver}</strong> •{" "}
+                        {t.assignments.activeTicketsLabel} : <strong>{occupied}</strong>
                       </p>
                     </div>
                     <span className="px-3 py-1 rounded-full text-xs font-bold bg-primary-red/15 text-primary-red self-start">
-                      EN_PANNE
+                      {t.statuses.EN_PANNE}
                     </span>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t border-gray-100">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t border-gray-100 dark:border-slate-800">
                     <div>
                       <label className="block text-xs font-bold mb-1.5">
-                        Véhicule de remplacement (LIBRE, capacité ≥ {occupied})
+                        {t.assignments.rescueVehicleLabel} (≥ {occupied})
                       </label>
                       <select
                         value={rescueVehId}
                         onChange={(e) => setRescueVehId(e.target.value)}
-                        className="w-full px-4 py-2.5 rounded-xl border border-gray-200 bg-gray-50 text-foreground text-sm"
+                        className="w-full px-4 py-2.5 rounded-xl border border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-800 text-foreground text-sm"
                       >
-                        {freeVehicles.map((v) => (
-                          <option key={v.id} value={v.id}>
-                            {v.matricule} — {v.modele} ({v.capacite_max} places)
-                          </option>
-                        ))}
+                        {freeVehicles.length === 0 ? (
+                          <option value="">{t.assignments.noFreeVehicle}</option>
+                        ) : (
+                          freeVehicles.map((v) => (
+                            <option key={v.id} value={v.id}>
+                              {v.matricule} — {v.modele} ({v.capacite_max} {t.common.seats})
+                            </option>
+                          ))
+                        )}
                       </select>
                     </div>
                     <div>
                       <label className="block text-xs font-bold mb-1.5">
-                        Chauffeur (par défaut : même chauffeur)
+                        {t.assignments.rescueDriverLabel}
                       </label>
                       <select
                         value={rescueDrvId}
                         onChange={(e) => setRescueDrvId(e.target.value)}
-                        className="w-full px-4 py-2.5 rounded-xl border border-gray-200 bg-gray-50 text-foreground text-sm"
+                        className="w-full px-4 py-2.5 rounded-xl border border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-800 text-foreground text-sm"
                       >
-                        <option value="">Garder {drv?.nom} (recommandé)</option>
+                        <option value="">
+                          {t.assignments.keepDriver} {drv?.nom || tr.id_driver} ({t.assignments.recommended})
+                        </option>
                         {availableDrivers.map((d) => (
                           <option key={d.id} value={d.id}>
-                            Remplacer par {d.nom}
+                            {t.assignments.replaceWith} {d.nom}
                           </option>
                         ))}
                       </select>
@@ -426,10 +536,11 @@ export default function AssignmentsPage() {
                   </div>
 
                   <button
-                    onClick={() => handleRescue(t.id)}
-                    className="px-5 py-2.5 rounded-xl bg-primary-red text-white font-bold text-sm hover:bg-primary-red/90 cursor-pointer"
+                    onClick={() => handleRescue(tr.id)}
+                    disabled={submitting || freeVehicles.length === 0}
+                    className="px-5 py-2.5 rounded-xl bg-primary-red text-white font-bold text-sm hover:bg-primary-red/90 cursor-pointer disabled:opacity-60"
                   >
-                    Confirmer la reprise du trajet (QR Codes conservés)
+                    {submitting ? t.common.saving : t.assignments.confirmRescueBtn}
                   </button>
                 </div>
               );

@@ -3,9 +3,12 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { api, setPendingEmail, setTokens } from "@/lib/api";
+import { useEntrepriseData } from "@/context/EntrepriseDataContext";
 
 export default function LoginPage() {
   const router = useRouter();
+  const { refreshAll, connectWs, t } = useEntrepriseData();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [rememberMe, setRememberMe] = useState(false);
@@ -13,22 +16,48 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
 
-  const handleLogin = (e) => {
+  const handleLogin = async (e) => {
     e.preventDefault();
     setError("");
+
+    const trimmedEmail = email.trim().toLowerCase();
+    if (!trimmedEmail || !password) {
+      setError(t.common.requiredField);
+      return;
+    }
+
     setLoading(true);
-    router.push("/dashboard");
+    try {
+      const res = await api.loginEnterprise(trimmedEmail, password);
+      if (res?.otp_requis) {
+        setPendingEmail(trimmedEmail);
+        router.push("/auth/verify");
+        return;
+      }
+      if (res?.access_token) {
+        setTokens(res.access_token, res.refresh_token);
+        await refreshAll();
+        connectWs();
+        router.push("/dashboard");
+      } else {
+        setError(t.common.unexpectedError);
+      }
+    } catch (err) {
+      setError(err?.message || t.common.networkError);
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
-    <div className="flex-1 flex flex-col lg:flex-row min-h-screen bg-white">
+    <div className="flex-1 flex flex-col lg:flex-row min-h-screen bg-white dark:bg-dark-navy text-foreground">
       {/* Left side: Branding / Illustration */}
       <div className="hidden lg:flex flex-col flex-1 bg-gradient-to-br from-[#0F172A] to-[#1E293B] relative items-center justify-center p-12 overflow-hidden">
         <div className="absolute inset-0 z-0 opacity-10 bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-white via-transparent to-transparent"></div>
         <div className="z-10 text-center max-w-md animate-slideUpFadeIn">
           <img src="/assets/images/image1.png" alt="TransFlex Logo" className="h-16 mx-auto mb-8 bg-white p-2 rounded-xl shadow-lg" />
-          <h1 className="text-4xl font-extrabold text-white mb-4">Partner Portal</h1>
-          <p className="text-white/60 text-lg">Manage your fleet, track operations in real-time, and grow your transport business with TransFlex.</p>
+          <h1 className="text-4xl font-extrabold text-white mb-4">{t.auth.partnerPortal}</h1>
+          <p className="text-white/60 text-lg">{t.auth.brandingDesc}</p>
         </div>
       </div>
 
@@ -39,8 +68,8 @@ export default function LoginPage() {
             <img src="/assets/images/image2.png" alt="TransFlex Logo" className="h-12 mx-auto" />
           </div>
 
-          <h2 className="text-3xl font-extrabold text-foreground mb-2">Welcome back</h2>
-          <p className="text-text-secondary mb-8">Sign in to your TransFlex operator account.</p>
+          <h2 className="text-3xl font-extrabold text-foreground mb-2">{t.auth.welcomeBack}</h2>
+          <p className="text-text-secondary mb-8">{t.auth.signInSubtitle}</p>
 
           {error && (
             <div className="mb-6 p-4 bg-primary-red/10 border border-primary-red/20 rounded-xl flex items-center gap-3 text-primary-red text-sm font-bold animate-slideUpFadeIn">
@@ -50,30 +79,30 @@ export default function LoginPage() {
 
           <form onSubmit={handleLogin} className="space-y-5">
             <div>
-              <label className="block text-sm font-bold text-foreground mb-1.5">Email address</label>
+              <label className="block text-sm font-bold text-foreground mb-1.5">{t.auth.emailLabel}</label>
               <input
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
-                className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-primary-red focus:ring-2 focus:ring-primary-red/20 outline-none transition-all text-foreground bg-gray-50 focus:bg-white"
+                className="w-full px-4 py-3 rounded-xl border border-gray-200 dark:border-slate-700 focus:border-primary-red focus:ring-2 focus:ring-primary-red/20 outline-none transition-all text-foreground bg-gray-50 dark:bg-slate-800 focus:bg-white dark:focus:bg-slate-900"
               />
             </div>
 
             <div>
-              <label className="block text-sm font-bold text-foreground mb-1.5">Password</label>
+              <label className="block text-sm font-bold text-foreground mb-1.5">{t.auth.passwordLabel}</label>
               <div className="relative">
                 <input
                   type={showPassword ? "text" : "password"}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   required
-                  className="w-full px-4 py-3 pr-12 rounded-xl border border-gray-200 focus:border-primary-red focus:ring-2 focus:ring-primary-red/20 outline-none transition-all text-foreground bg-gray-50 focus:bg-white"
+                  className="w-full px-4 py-3 pr-12 rounded-xl border border-gray-200 dark:border-slate-700 focus:border-primary-red focus:ring-2 focus:ring-primary-red/20 outline-none transition-all text-foreground bg-gray-50 dark:bg-slate-800 focus:bg-white dark:focus:bg-slate-900"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 focus:outline-none p-1 cursor-pointer"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 focus:outline-none p-1 cursor-pointer"
                   tabIndex="-1"
                 >
                   {showPassword ? (
@@ -96,12 +125,12 @@ export default function LoginPage() {
                   type="checkbox"
                   checked={rememberMe}
                   onChange={(e) => setRememberMe(e.target.checked)}
-                  className="w-5 h-5 rounded border-gray-300 accent-primary-red cursor-pointer"
+                  className="w-5 h-5 rounded border-gray-300 dark:border-slate-600 accent-primary-red cursor-pointer"
                 />
-                <span className="text-sm text-text-secondary font-medium">Remember me</span>
+                <span className="text-sm text-text-secondary font-medium">{t.auth.rememberMe}</span>
               </label>
               <Link href="/auth/forgot-password" className="text-sm font-bold text-primary-red hover:text-primary-red/80 transition-colors">
-                Forgot password?
+                {t.auth.forgotPassword}
               </Link>
             </div>
 
@@ -113,15 +142,15 @@ export default function LoginPage() {
               {loading ? (
                 <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
               ) : (
-                "Sign In"
+                t.auth.signInBtn
               )}
             </button>
           </form>
 
           <p className="mt-8 text-center text-sm text-text-secondary font-medium">
-            Don't have a partner account?{" "}
+            {t.auth.noAccount}{" "}
             <Link href="/auth/signup" className="text-primary-red font-bold hover:underline">
-              Sign up here
+              {t.auth.signUpHere}
             </Link>
           </p>
         </div>

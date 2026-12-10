@@ -96,7 +96,7 @@ export default function Onboarding() {
   };
 
   return (
-    <div className="flex-1 flex flex-col min-h-screen bg-white animate-slideUpFadeIn">
+    <div className="flex-1 flex flex-col min-h-screen bg-white dark:bg-dark-navy animate-slideUpFadeIn">
       {/* ── Top bar ───────────────────────────────────── */}
       <div className="flex items-center justify-between px-8 py-5">
         <div className="flex items-center gap-2">
@@ -109,7 +109,7 @@ export default function Onboarding() {
         {!isLast && (
           <button
             onClick={finishOnboarding}
-            className="text-sm font-medium text-text-secondary hover:text-foreground transition-colors px-4 py-2 rounded-full bg-gray-50 hover:bg-gray-100 cursor-pointer"
+            className="text-sm font-medium text-text-secondary hover:text-foreground transition-colors px-4 py-2 rounded-full bg-gray-50 dark:bg-slate-800 hover:bg-gray-100 dark:hover:bg-slate-700 cursor-pointer"
           >
             Skip
           </button>
@@ -177,7 +177,7 @@ export default function Onboarding() {
                 className={`flex items-center justify-center w-10 h-10 rounded-xl text-base transition-all duration-300 cursor-pointer ${
                   i === current
                     ? "bg-gradient-to-br from-primary-red to-primary-orange text-white shadow-lg shadow-primary-red/30 scale-110"
-                    : "bg-gray-100 hover:bg-gray-200 text-gray-500"
+                    : "bg-gray-100 dark:bg-slate-800 hover:bg-gray-200 dark:hover:bg-slate-700 text-gray-500 dark:text-slate-300"
                 }`}
                 title={s.tag}
               >
@@ -191,7 +191,7 @@ export default function Onboarding() {
             {current > 0 && (
               <button
                 onClick={prev}
-                className="px-6 py-3 rounded-2xl border border-gray-200 text-foreground font-semibold hover:bg-gray-50 transition-all cursor-pointer"
+                className="px-6 py-3 rounded-2xl border border-gray-200 dark:border-slate-700 text-foreground font-semibold hover:bg-gray-50 dark:hover:bg-slate-800 transition-all cursor-pointer"
               >
                 ← Back
               </button>
