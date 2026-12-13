@@ -3,7 +3,6 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import TermsPopup from "../../components/auth/TermsPopup";
 import { api, setPendingEmail } from "@/lib/api";
 import { useEntrepriseData } from "@/context/EntrepriseDataContext";
 
@@ -18,7 +17,6 @@ export default function SignupPage() {
   const [confirmPassword, setConfirmPassword] = useState("");
 
   const [termsAccepted, setTermsAccepted] = useState(false);
-  const [showTermsPopup, setShowTermsPopup] = useState(false);
 
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -73,7 +71,6 @@ export default function SignupPage() {
       <header className="px-8 py-5 border-b border-gray-100 dark:border-slate-800 flex justify-between items-center bg-white/80 dark:bg-dark-surface/80 backdrop-blur-md sticky top-0 z-40">
         <div className="flex items-center gap-3">
           <img src="/assets/images/image1.png" alt="TransFlex" className="h-8" />
-          <span className="font-extrabold text-foreground tracking-tight hidden sm:inline">{t.auth.partnerPortal}</span>
         </div>
         <Link href="/auth/login" className="text-sm font-bold text-text-secondary hover:text-foreground transition-colors">
           {t.auth.alreadyAccount} <span className="text-primary-red">{t.auth.logIn}</span>
@@ -205,17 +202,8 @@ export default function SignupPage() {
                 </div>
                 <div className="text-sm text-text-secondary leading-relaxed">
                   {t.auth.termsPrefix}{" "}
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      setShowTermsPopup(true);
-                    }}
-                    className="font-bold text-primary-red hover:underline focus:outline-none cursor-pointer"
-                  >
-                    {t.auth.termsLink}
-                  </button>
-                  {" "}{t.auth.termsSuffix}
+                  <span className="font-bold text-foreground">{t.auth.termsLink}</span>
+                  {t.auth.termsSuffix ? ` ${t.auth.termsSuffix}` : "."}
                 </div>
               </label>
             </div>
@@ -235,11 +223,7 @@ export default function SignupPage() {
         </div>
       </div>
 
-      <TermsPopup
-        isOpen={showTermsPopup}
-        onClose={() => setShowTermsPopup(false)}
-        onAccept={() => setTermsAccepted(true)}
-      />
+
     </div>
   );
 }

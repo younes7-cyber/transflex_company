@@ -56,7 +56,6 @@ export default function LoginPage() {
         <div className="absolute inset-0 z-0 opacity-10 bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-white via-transparent to-transparent"></div>
         <div className="z-10 text-center max-w-md animate-slideUpFadeIn">
           <img src="/assets/images/image1.png" alt="TransFlex Logo" className="h-16 mx-auto mb-8 bg-white p-2 rounded-xl shadow-lg" />
-          <h1 className="text-4xl font-extrabold text-white mb-4">{t.auth.partnerPortal}</h1>
           <p className="text-white/60 text-lg">{t.auth.brandingDesc}</p>
         </div>
       </div>

@@ -108,7 +108,10 @@ export default function MyDriversPage() {
                 drivers.map((driver) => (
                   <tr key={driver.id} className="hover:bg-gray-50/60 dark:hover:bg-slate-800/40">
                     <td className="px-6 py-4 font-bold">{driver.nom}</td>
-                    <td className={`px-6 py-4 font-mono text-sm ${mutedCls}`}>{driver.telephone}</td>
+                    <td className={`px-6 py-4 text-sm ${mutedCls}`}>
+                      <div className="font-mono">{driver.telephone}</div>
+                      {driver.email && <div className="text-xs opacity-80">{driver.email}</div>}
+                    </td>
                     <td className={`px-6 py-4 font-mono text-sm ${mutedCls}`}>{driver.numero_permis}</td>
                     <td className="px-6 py-4 font-bold">{driver.nombre_trajets_effectues}</td>
                     <td className="px-6 py-4">

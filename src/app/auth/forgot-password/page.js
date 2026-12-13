@@ -55,7 +55,6 @@ export default function ForgotPasswordPage() {
       <header className="px-8 py-5 border-b border-gray-100 dark:border-slate-800 flex justify-center items-center bg-white/80 dark:bg-dark-surface/80 backdrop-blur-md">
         <div className="flex items-center gap-3">
           <img src="/assets/images/image1.png" alt="TransFlex" className="h-8" />
-          <span className="font-extrabold text-foreground tracking-tight">{t.auth.partnerPortal}</span>
         </div>
       </header>
 

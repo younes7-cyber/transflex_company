@@ -18,6 +18,7 @@ export default function AddDriverModal({
   const [formData, setFormData] = useState({
     nom: "",
     telephone: "",
+    email: "",
     numero_permis: "",
   });
 
@@ -29,10 +30,11 @@ export default function AddDriverModal({
         setFormData({
           nom: initialDriver.nom || "",
           telephone: initialDriver.telephone || "",
+          email: initialDriver.email || "",
           numero_permis: initialDriver.numero_permis || "",
         });
       } else {
-        setFormData({ nom: "", telephone: "", numero_permis: "" });
+        setFormData({ nom: "", telephone: "", email: "", numero_permis: "" });
       }
     }
   }, [isOpen, initialDriver]);
@@ -45,6 +47,9 @@ export default function AddDriverModal({
     const cleanedPhone = formData.telephone.replace(/[\s\-.()]/g, "");
     if (!/^(0[567]\d{8}|\+213[567]\d{8})$/.test(cleanedPhone)) {
       newErrors.telephone = t.drivers.errPhone;
+    }
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(formData.email.trim())) {
+      newErrors.email = t.drivers.errEmail;
     }
     if (!/^[a-zA-Z0-9]{6,40}$/.test(formData.numero_permis.trim())) {
       newErrors.numero_permis = t.drivers.errLicense;
@@ -63,6 +68,7 @@ export default function AddDriverModal({
       const payload = {
         nom: formData.nom.trim(),
         telephone: formData.telephone.replace(/[\s\-.()]/g, ""),
+        email: formData.email.trim().toLowerCase(),
         numero_permis: formData.numero_permis.trim().toUpperCase(),
       };
       const res = initialDriver
@@ -72,7 +78,7 @@ export default function AddDriverModal({
         setSubmitError(res.error || t.common.unexpectedError);
         return;
       }
-      setFormData({ nom: "", telephone: "", numero_permis: "" });
+      setFormData({ nom: "", telephone: "", email: "", numero_permis: "" });
       onClose();
     } finally {
       setSubmitting(false);
@@ -130,6 +136,19 @@ export default function AddDriverModal({
               }
             />
             {errors.telephone && <p className="text-xs text-primary-red mt-1">{errors.telephone}</p>}
+          </div>
+
+          <div>
+            <label className="block text-sm font-bold mb-1.5">{t.drivers.emailLabel}</label>
+            <input
+              required
+              type="email"
+              placeholder="chauffeur@exemple.com"
+              className="w-full px-4 py-3 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-xl focus:outline-none focus:border-primary-red text-foreground"
+              value={formData.email}
+              onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+            />
+            {errors.email && <p className="text-xs text-primary-red mt-1">{errors.email}</p>}
           </div>
 
           <div>
