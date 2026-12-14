@@ -340,6 +340,7 @@ export function EntrepriseDataProvider({ children }) {
       const created = await api.createDriver({
         nom: data.nom,
         telephone: data.telephone,
+        email: data.email,
         numero_permis: data.numero_permis,
       });
       const norm = normalizeDriver(created);
@@ -355,6 +356,7 @@ export function EntrepriseDataProvider({ children }) {
       const updated = await api.updateDriver(driverId, {
         nom: data.nom,
         telephone: data.telephone,
+        email: data.email,
         numero_permis: data.numero_permis,
       });
       const norm = normalizeDriver(updated);
